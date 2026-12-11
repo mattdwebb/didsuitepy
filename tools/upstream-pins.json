@@ -1,0 +1,4 @@
+{
+  "cdh": {"repository": "Credible-Answers/did_multiplegt_dyn", "commit": "ead294efe15c36af83091a1ec68edda4145e35c5", "reference_engine": "Stata 18 SE", "latest_numeric_engine": "R DIDmultiplegtDYN"},
+  "didint": {"repository": "ebjamieson97/DiDInt.jl", "commit": "a90db9636e1e55d8f4f4a82d63259035e11015d2", "reference_engine": "Julia", "latest_numeric_engine": null}
+}

@@ -1,0 +1,2 @@
+estimator   estimate  native_se   native_p  jackknife_se  jackknife_p status
+      cdh 1.64886880 0.32248431 0.00000032    0.42269249   0.00247287   PASS

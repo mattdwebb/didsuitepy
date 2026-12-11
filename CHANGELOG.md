@@ -1,13 +1,37 @@
-# Release candidate, 20 November 2026
+# Changes
 
-- Integrated the preserved local estimator/deletion corrections with the current remote base.
-- Added an executable school-policy guide with actual output and interpretation; retained historical developer notes separately.
-- Reconciled license metadata, packaged example data, and added install/example checks.
-- Clarified that all jackknife deletions are required, while an estimable surviving aggregate may remain after a cohort disappears.
+## 0.2.0
 
-- Normalized FLEX Student-reference metadata for nonzero-null native inference, with a regression test.
-- Separated dependency-free core checks from optional backend integration; added a pinned/sibling installer.
+- Named specifications compare adjustment choices and explicit samples, with
+  checked assignment sharing and reported sample differences.
+- Assignment-sharing caches compare complete identities within hash buckets;
+  digest collisions cannot share different samples or support. Ordinary seeded
+  assignment streams and numerical results are unchanged.
+- Native and jackknife confidence intervals, compact/full tables, Markdown and
+  LaTeX exports, and method-level diagnostic codes are available.
+- Opt-in CDH, stacked, and LP event tables/plots include native uncertainty,
+  every cluster deletion, contributing treated counts, and unavailable horizons.
+- Blocking pinned upstream regressions are accompanied by a separate scheduled
+  official R CDH numerical monitor with row-level differences.
 
-# Changelog
+### Numerical change: DID-INT common adoption
 
-## 0.1.0.dev0
+Common adoption now follows the pinned development definition of DiDInt.jl
+0.12.0: an all-period state/year regression with cell-count weights and
+assignment-specific covariate standardization. The prior version compared
+outcomes with the last pre-treatment period. On the published synthetic common-
+adoption verification fixture, the unadjusted estimate changes from
+-1.8473486749 to -1.9609142968. This is an intentional target/definition change.
+Old and new common-adoption estimates need not match. Staggered analyses retain
+their surviving-term aggregation during cluster deletion, even if a cohort
+disappears. Record suite and backend versions when comparing results.
+
+### Estimator and interface additions
+
+- Built-in binary absorbing-treatment CDH dynamic estimator (`cdh`; alias `dch`).
+- Native and complete delete-cluster jackknife inference, shared coefficient
+  and native-studentized randomization inference, and explicit unsupported cases.
+- Independent pinned full/deletion/assignment reference checks and executable
+  school-policy examples in the ordinary suite interface.
+
+See `METHOD_SPECIFICATION.md`, `CDH.md`, and the pinned backend lock for scope.

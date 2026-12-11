@@ -1,0 +1,22 @@
+{
+  "estimator": "did_multiplegt_dyn, binary absorbing, average total effect",
+  "repository": "https://github.com/Credible-Answers/did_multiplegt_dyn",
+  "commit": "ead294efe15c36af83091a1ec68edda4145e35c5",
+  "engine": "Stata 18 SE, set type double, upstream _no_updates",
+  "options": "effects(1), effects(2), effects(3); controls(x1 x2) or no controls; default not-yet controls",
+  "seed": 20261211,
+  "rows": 162,
+  "description": "Eight groups, seven periods, unequal cell counts; three adoption schedules, with/without covariates; every delete-one estimate.",
+  "sha256": {
+    "assignments.csv": "687b377b72574731773ddfcc7c656494a0c895ae4ff006d560baa97eaefc704c",
+    "common.csv": "4d16cf0929d42b050fe55570c1e65b2e8a11ef643ee6e897a41a5baf82ce6e0f",
+    "extended_reference.csv": "f2360c0b22f6fd4438c19db64cf93eae320ce5058c3120302babd707a180ec0c",
+    "inference_reference.csv": "412f46ded9a20134964186fc6e4c9ffda9855ee9eccded89567168808451226a",
+    "reference.csv": "e8cf3f1b11cbcf65a6af8d73f9e55ee63f2d1291596859cfae9286e9384c8221",
+    "single_cohorts.csv": "576b369c3662fa16f68ef0489b8072215219ea60d75f69a21cf3f3c4cdf8663e",
+    "staggered.csv": "44b83f4c9ff0aff258948305d4c6687070d94965e6375e006c3cb7cbe23af4c6",
+    "weighted.csv": "370fbd1cecceb59a00140d95cc39e12e0f0927c7f48a7f10acae58e81cdddf6c"
+  },
+  "extended_rows": 112,
+  "extended_settings": "19 shared nonobserved assignments and all eight deletions; no controls, covariate adjustment, never controls, and unequal observation weights"
+}

@@ -7,3 +7,4 @@ estimator  estimate  native_se  jackknife_se status
     undid  2.391928        N/A      0.523918   PASS
    didint  2.394744        N/A      0.519843   PASS
   stacked  1.771243   0.251554      0.285132   PASS
+      cdh  1.648869   0.322484      0.422692   PASS

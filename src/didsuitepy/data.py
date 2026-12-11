@@ -20,6 +20,7 @@ class Prepared:
     units: tuple
     cohorts: tuple
     cluster_deletion: bool = False
+    parent_cohorts: tuple | None = None
 
     def reassigned(self, labels):
         labels = tuple(float(x) for x in labels)
@@ -28,14 +29,15 @@ class Prepared:
         data = self.data.copy()
         data[COHORT] = data[self.assignment_unit].map(dict(zip(self.units, labels)))
         data[TREATMENT] = ((data[COHORT] > 0) & (data[self.time] >= data[COHORT])).astype(int)
-        return replace(self, data=data, cohorts=labels)
+        return replace(self, data=data, cohorts=labels, parent_cohorts=None)
 
     def without_cluster(self, label):
         data = self.data.loc[self.data[self.cluster] != label].copy()
         active = set(data[self.assignment_unit])
         keep = [(u, g) for u, g in zip(self.units, self.cohorts) if u in active]
         return replace(self, data=data, units=tuple(u for u, _ in keep),
-                       cohorts=tuple(g for _, g in keep), cluster_deletion=True)
+                       cohorts=tuple(g for _, g in keep), cluster_deletion=True,
+                       parent_cohorts=self.parent_cohorts or self.cohorts)
 
     def sharp_null_adjusted(self, null):
         data = self.data.copy()

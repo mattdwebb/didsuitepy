@@ -2,8 +2,12 @@ from pathlib import Path
 import json,subprocess,sys
 import pytest
 
-@pytest.mark.integration
-@pytest.mark.parametrize("example",["quickstart","all_rcs","panel_lpdid"])
+@pytest.mark.parametrize("example",[
+    pytest.param("quickstart", marks=pytest.mark.integration),
+    pytest.param("all_rcs", marks=pytest.mark.integration),
+    pytest.param("panel_lpdid", marks=pytest.mark.integration),
+    "cdh",
+])
 def test_readme_examples(example):
     root=Path(__file__).resolve().parents[1]
     run=subprocess.run([sys.executable,str(root/"examples"/(example+".py"))],cwd=root,capture_output=True,text=True,check=True)

@@ -9,13 +9,15 @@ PACKAGES = {
     "twfe": "fasttwfepy", "did2s": "fastdid2spy", "bjs": "fastbjspy",
     "flex": "fastflexpy", "csdid": "fastcsdidpy", "undid": "undidpy",
     "didint": "didintpy", "stacked": "faststackedpy", "lpdid": "fastlpdidpy",
+    "cdh": "didsuitepy",
 }
 TARGETS = {
     "twfe": "TWFE coefficient", "did2s": "Static two-stage treated-observation effect",
     "bjs": "Imputation ATT", "flex": "FLEX aggregate effect",
     "csdid": "Group-time ATT aggregation", "undid": "UN-DID aggregate ATT",
-    "didint": "Intersection parallel trends aggregate ATT",
+    "didint": "Integrated parallel trends aggregate ATT",
     "stacked": "Trimmed aggregate ATT", "lpdid": "Pooled LP-DiD ATT",
+    "cdh": "CDH average total effect (binary absorbing treatment)",
 }
 LEGACY = {"twfe", "did2s", "bjs", "flex", "undid", "didint"}
 
@@ -28,6 +30,9 @@ def package_version(name):
 
 
 def fit(name, prepared, options, *, native=False, event_window=None):
+    if name == "cdh":
+        from .cdh import fit as cdh_fit
+        return cdh_fit(prepared, options, native=native, event_window=event_window)
     try:
         module = importlib.import_module(PACKAGES[name])
     except ModuleNotFoundError as exc:
@@ -55,6 +60,9 @@ def fit(name, prepared, options, *, native=False, event_window=None):
             kwargs["grouping"] = options["grouping"]
         if "aggregation_weights" in options:
             kwargs["aggregation_weights"] = options["aggregation_weights"]
+        if name == "didint":
+            cohorts = p.parent_cohorts or p.cohorts
+            kwargs["adoption"] = "common" if len(set(cohorts)-{0.0}) == 1 else "staggered"
         design = module.Design(p.data, **kwargs)
         result = {"estimate": float(design.point(engine=options.get("engine", "fast"))),
                   "target_label": TARGETS[name], "covariate_mode": "historical documented adjustment",
@@ -68,6 +76,11 @@ def fit(name, prepared, options, *, native=False, event_window=None):
             controls = [cell[2] for cell in design.last_support]
             result["min_controls"], result["max_controls"] = min(controls), max(controls)
             result["weighting_scheme"] = options.get("aggregation_weights", "post")
+        if name == "didint" and getattr(design, "last_adoption", None) == "common":
+            result["target_label"] = "Common-adoption group-period regression ATT"
+            result["weighting_scheme"] = "group-period observation counts"
+            result["cells_eligible"] = result["cells_used"]
+            result["covariate_mode"] = "treated post-population standardization (CCC int)"
         if native:
             if not hasattr(design, "native_cluster"):
                 raise UnsupportedError("no canonical native analytic VCE in historical implementation")

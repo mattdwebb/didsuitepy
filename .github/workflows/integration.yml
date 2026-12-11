@@ -1,5 +1,6 @@
 name: Pinned estimator integration (manual)
 on:
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +12,8 @@ jobs:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
-      ESTIMATOR_TOKEN: ${{ secrets.DIDSUITE_REPOSITORY_TOKEN }}
+      ESTIMATOR_TOKEN: ${{ github.event.repository.private && secrets.DIDSUITE_REPOSITORY_TOKEN || '' }}
+      GH_API_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +27,7 @@ jobs:
           python - <<'PY'
           import json, os, urllib.request, urllib.error
           entries = json.load(open('estimator-lock.json'))['estimators']
-          token = os.environ.get('ESTIMATOR_TOKEN', '')
+          token = os.environ.get('ESTIMATOR_TOKEN') or os.environ.get('GH_API_TOKEN', '')
           failed = []
           for entry in entries:
               repo, commit = entry['repository'], entry['commit']
@@ -73,7 +75,7 @@ jobs:
           suites = list(ET.parse('integration-results.xml').getroot().iter('testsuite'))
           counts = {key: sum(int(s.attrib.get(key, 0)) for s in suites)
                     for key in ('tests', 'failures', 'errors', 'skipped')}
-          assert counts['tests'] >= 80 and all(counts[k] == 0 for k in ('failures', 'errors', 'skipped')), counts
+          assert counts['tests'] >= 142 and all(counts[k] == 0 for k in ('failures', 'errors', 'skipped')), counts
           print(f"{counts['tests']} passed, 0 skipped")
           PY
       - run: python examples/all_rcs.py
