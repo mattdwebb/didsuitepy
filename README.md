@@ -131,6 +131,29 @@ The supported families are:
 | `didint` | School-year models standardized to treated covariates | No separate native analytic covariance for this aggregate. |
 | `stacked` | Corrective-weighted cohort stacks | Choose an explicit window containing event time −1. |
 | `lpdid` | Local projections around adoption | Genuine panels only; choose an explicit pooled window. |
+| `cdh` | de Chaisemartin–D'Haultfœuille dynamic DiD | Built in; binary absorbing treatment and a complete group-period grid. |
+
+### CDH dynamic DiD
+
+`cdh` is built into the suite; it needs no additional estimator installation.
+It follows `did_multiplegt_dyn` for binary absorbing treatment. For example,
+using the teaching data loaded above:
+
+```python
+cdh = didsuite(data, y="test_score", time="year", cluster="school",
+               gvar="first_treat", covariates=["baseline_score"],
+               estimators="cdh", inference="standard",
+               estimator_options={"cdh": {"effects": 2}})
+print(cdh)
+```
+
+`effects=2` includes the adoption period and the following period. The default
+is one effect. The reported scalar is CDH's average total effect, weighted by
+treated group-period sample mass. Controls are not-yet-treated groups by default;
+use `control_group="never"` inside the CDH options for never-treated controls.
+Native analytic inference, complete cluster jackknives, coefficient RI, and
+native-studentized RI are supported. See [CDH definitions and limits](CDH.md)
+for the target, covariate adjustment, and upstream validation.
 
 LP-DiD is deliberately absent from the repeated-cross-section example. Run
 `python examples/panel_lpdid.py` for a panel of the same schools’ annual means:

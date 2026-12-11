@@ -9,13 +9,15 @@ PACKAGES = {
     "twfe": "fasttwfepy", "did2s": "fastdid2spy", "bjs": "fastbjspy",
     "flex": "fastflexpy", "csdid": "fastcsdidpy", "undid": "undidpy",
     "didint": "didintpy", "stacked": "faststackedpy", "lpdid": "fastlpdidpy",
+    "cdh": "didsuitepy",
 }
 TARGETS = {
     "twfe": "TWFE coefficient", "did2s": "Static two-stage treated-observation effect",
     "bjs": "Imputation ATT", "flex": "FLEX aggregate effect",
     "csdid": "Group-time ATT aggregation", "undid": "UN-DID aggregate ATT",
-    "didint": "Intersection parallel trends aggregate ATT",
+    "didint": "Integrated parallel trends aggregate ATT",
     "stacked": "Trimmed aggregate ATT", "lpdid": "Pooled LP-DiD ATT",
+    "cdh": "CDH average total effect (binary absorbing treatment)",
 }
 LEGACY = {"twfe", "did2s", "bjs", "flex", "undid", "didint"}
 
@@ -28,6 +30,9 @@ def package_version(name):
 
 
 def fit(name, prepared, options, *, native=False, event_window=None):
+    if name == "cdh":
+        from .cdh import fit as cdh_fit
+        return cdh_fit(prepared, options, native=native, event_window=event_window)
     try:
         module = importlib.import_module(PACKAGES[name])
     except ModuleNotFoundError as exc:

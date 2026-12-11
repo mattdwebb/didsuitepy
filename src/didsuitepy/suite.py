@@ -71,7 +71,7 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
     start = clock.perf_counter()
     selected = list(adapters.PACKAGES) if estimators == "all" else ([estimators] if isinstance(estimators, str) else list(estimators))
     if not selected or len(set(selected)) != len(selected) or set(selected) - set(adapters.PACKAGES):
-        raise ValueError("select unique estimator names from the nine supported families")
+        raise ValueError("select unique estimator names from the supported families")
     methods = _methods(inference)
     if target_mode not in ("native", "harmonized") or sample_mode not in ("native", "common"):
         raise ValueError("unknown target/sample mode")
@@ -129,6 +129,8 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
             row["jackknife_support"] = jk_support
             row.update({key: point[key] for key in ("estimate", "target_label", "nobs", "nclusters", "cohorts_used", "covariate_mode", "weighting_scheme", "cells_used", "cells_eligible", "min_controls", "max_controls") if key in point})
             row["covariates_used"] = list(prepared.covariates)
+            if name == "cdh":
+                row["control_group"] = point["control_group"]
             row["runtime_point"] = clock.perf_counter() - point_start
             row["target_compatible"] = point.get("target_compatible", False) if target_mode == "harmonized" else None
             detail["point"] = point

@@ -20,3 +20,7 @@ when a supplied panel identifier repeats; otherwise RCS.
 
 Covariate transformations are estimator-specific and must be recorded. The harness
 does not freeze time-varying covariates or infer a scientifically equivalent target.
+
+## CDH dynamic DiD
+
+The built-in `cdh` row implements the binary absorbing-treatment average total effect. [CDH.md](CDH.md) specifies its horizons, weights, covariate regression, native variance, changing-support jackknife, and pinned independent numerical validation. It is the tenth family; the nine external backend pins remain separate.
