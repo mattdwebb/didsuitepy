@@ -30,12 +30,23 @@ jobs:
       - name: Resolve concrete upstream revisions
         run: python tools/check_upstream.py sources --output upstream-results
       - name: Install official R comparator at the resolved revision
+        env:
+          GITHUB_PAT: ${{ github.token }}
+          NOT_CRAN: 'true'
         shell: Rscript {0}
         run: |
-          install.packages(c('S7','rlang','polars'), repos=c('https://rpolars.r-universe.dev','https://cloud.r-project.org'))
           source <- jsonlite::fromJSON('upstream-results/upstream-sources.json')
           sha <- source$latest_commit[source$estimator=='cdh']
-          remotes::install_github(paste0('Credible-Answers/did_multiplegt_dyn@',sha),subdir='R',upgrade='never',dependencies=NA)
+          stopifnot(length(sha)==1L, grepl('^[0-9a-f]{40}$',sha))
+          options(repos=c(polars='https://community.r-multiverse.org', getOption('repos')))
+          # Solve the official DESCRIPTION constraints, including its suggested
+          # Polars runtime. As an indirect dependency, Polars keeps compatible
+          # installed versions and needs only its hard dependencies, not its own
+          # optional testing packages. NOT_CRAN enables upstream-verified binaries.
+          pak::pkg_install(paste0('DIDmultiplegtDYN=github::Credible-Answers/did_multiplegt_dyn/R@',sha),
+                           dependencies=TRUE, upgrade=FALSE, ask=FALSE)
+          stopifnot(requireNamespace('DIDmultiplegtDYN',quietly=TRUE),
+                    requireNamespace('polars',quietly=TRUE))
           writeLines(sha,'upstream-results/cdh-commit.txt')
       - name: Run official CDH estimates and all cluster deletions
         run: Rscript tools/live_cdh_oracle.R tests/fixtures/cdh upstream-results/official-cdh.csv
