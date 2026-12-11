@@ -15,7 +15,7 @@ def verify_fixtures():
     checked=[]
     for family in ('cdh','didint_common'):
         folder=ROOT/'tests/fixtures'/family
-        provenance=json.loads((folder/'provenance.json').read_text())
+        provenance=json.loads((folder/'PROVENANCE.json').read_text())
         for name,expected in provenance['sha256'].items():
             content=(folder/name).read_bytes().replace(b'\r\n',b'\n')
             actual=hashlib.sha256(content).hexdigest()
