@@ -2,10 +2,16 @@
 from collections.abc import Mapping
 import hashlib
 import json
+import pickle
 import numpy as np
 import pandas as pd
 from .data import prepare, COHORT
 from .assignments import assignment_set
+
+
+def _bucket_hash(value):
+    """A short locator only; sharing always checks the complete identity."""
+    return hashlib.sha256(value).hexdigest()
 
 
 def run_named(data, specifications, arguments):
@@ -56,27 +62,45 @@ def run_named(data, specifications, arguments):
         if support is None:
             support = {k:opts.get(k) for k in ('event_window','effects','control_group','weighting','aggregation_weights','covariate_lag')}
         support_key = json.dumps([estimator,support,arguments['event_window']],sort_keys=True,default=str,separators=(',',':'))
-        share_key = hashlib.sha256(sample_bytes+support_key.encode()).hexdigest()
+        share_key = _bucket_hash(sample_bytes+support_key.encode())
+        # Preserve the legacy digest/seed for ordinary inputs, but do not use
+        # either pandas row hashes or a support object's string representation
+        # as proof of equality. The complete row positions, typed histories,
+        # and actual support object are retained without display truncation.
+        full_key = pickle.dumps((positions.tolist(),tuple(structure.columns),
+             tuple(map(str,structure.dtypes)),tuple(structure.itertuples(index=False,name=None)),
+             estimator,support,arguments['event_window']),protocol=4)
         definitions.append(dict(name=name,estimator=estimator,covariates=covariates,options=opts,
-             data=subset,prepared=prep,positions=positions,share_key=share_key,sample_hash=sample_hash,
+             data=subset,prepared=prep,positions=positions,share_key=share_key,full_key=full_key,sample_hash=sample_hash,
              selected_by_user=int(mask.sum()),removed_missing=int((mask & ~complete).sum())))
-    if hasri and supplied is not None and not isinstance(supplied,Mapping) and len({d['share_key'] for d in definitions})>1:
+    buckets={};sharing_groups=[]
+    for d in definitions:
+        bucket=buckets.setdefault(d['share_key'],[])
+        group=next((entry for entry in bucket if entry['full_key']==d['full_key']),None)
+        if group is None:
+            group={'full_key':d['full_key'],'collision_index':len(bucket),'members':0,'draws':None}
+            bucket.append(group);sharing_groups.append(group)
+        group['members']+=1;d['sharing_group']=group
+    if hasri and supplied is not None and not isinstance(supplied,Mapping) and len(sharing_groups)>1:
         raise ValueError("one supplied assignment matrix cannot be shared across different samples/support; provide a mapping keyed by model name")
     if isinstance(supplied,Mapping) and set(supplied)!=set(specifications):
         raise ValueError("per-model assignments must name every specification exactly")
-    groups={}; results=[]; details={}; events=[]; diagnostics=[]; method_diagnostics=[]
+    results=[]; details={}; events=[]; diagnostics=[]; method_diagnostics=[]
     base=definitions[0]
     for d in definitions:
-        prep=d['prepared']; name=d['name']; shared_count=sum(q['share_key']==d['share_key'] for q in definitions)
+        prep=d['prepared']; name=d['name']; group=d['sharing_group'];shared_count=group['members']
         draws=None
         if hasri:
             if isinstance(supplied,Mapping):
                 draws=assignment_set(prep.cohorts,units=prep.units,supplied=supplied[name])
             else:
-                if d['share_key'] not in groups:
+                if group['draws'] is None:
                     derived=int(hashlib.sha256((str(arguments['seed'])+'|'+d['share_key']).encode()).hexdigest()[:8],16) % (2**31-1)
-                    groups[d['share_key']]=assignment_set(prep.cohorts,units=prep.units,reps=arguments['ri_reps'],seed=derived,exact=arguments['exact'],supplied=supplied)
-                draws=groups[d['share_key']]
+                    # Distinguish the exceptional case of unequal full keys in
+                    # one digest bucket; collision-free streams are unchanged.
+                    derived=(derived+group['collision_index']) % (2**31-1)
+                    group['draws']=assignment_set(prep.cohorts,units=prep.units,reps=arguments['ri_reps'],seed=derived,exact=arguments['exact'],supplied=supplied)
+                draws=group['draws']
         call=dict(arguments,estimators=d['estimator'],covariates=d['covariates'],estimator_options={d['estimator']:d['options']},assignments=draws)
         result=didsuite(d['data'],**call)
         row=result.summary.copy(); row.insert(0,'model',name)

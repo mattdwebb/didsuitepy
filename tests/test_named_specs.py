@@ -56,3 +56,27 @@ def test_csdid_ra_dripw_named_comparison():
     assert (result.summary.status=='PASS').all(),result.summary.failure_reason.to_list()
     assert result.summary.ri_shared.all()
     assert result.summary.assignment_hash.nunique()==1
+
+@pytest.mark.parametrize('difference',['complete_cases','support'])
+def test_colliding_hash_buckets_require_full_identity(monkeypatch,difference):
+    from didsuitepy import models
+    monkeypatch.setattr(models,'_bucket_hash',lambda value:'0'*64)
+    frame=data()
+    first={'estimator':'cdh','options':{'effects':1}}
+    if difference=='complete_cases':
+        # Remove one individual, preserving every cluster, cohort, and period.
+        frame.loc[0,'x1']=np.nan
+        second={'estimator':'cdh','covariates':['x1'],'options':{'effects':1}}
+    else:
+        second={'estimator':'cdh','options':{'effects':2}}
+    specs={'first':first,'second':second,'second_copy':dict(second)}
+    result=didsuite(frame,specifications=specs,inference='ri_beta',ri_reps=19,seed=721,**ARGS)
+    assert result.summary.status.eq('PASS').all()
+    assert result.sample_diagnostics.nclusters.eq(8).all()
+    assert result.assignments['first'] is not result.assignments['second']
+    assert result.assignments['second'] is result.assignments['second_copy']
+    assert result.assignments['first'].rows!=result.assignments['second'].rows
+    assert result.summary.ri_shared.tolist()==[False,True,True]
+    with pytest.raises(ValueError,match='cannot be shared'):
+        didsuite(frame,specifications=specs,inference='ri_beta',
+                 assignments=result.assignments['first'],**ARGS)

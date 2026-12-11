@@ -4,6 +4,9 @@
 
 - Named specifications compare adjustment choices and explicit samples, with
   checked assignment sharing and reported sample differences.
+- Assignment-sharing caches compare complete identities within hash buckets;
+  digest collisions cannot share different samples or support. Ordinary seeded
+  assignment streams and numerical results are unchanged.
 - Native and jackknife confidence intervals, compact/full tables, Markdown and
   LaTeX exports, and method-level diagnostic codes are available.
 - Opt-in CDH, stacked, and LP event tables/plots include native uncertainty,
