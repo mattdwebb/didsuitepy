@@ -20,6 +20,24 @@ class SuiteResult:
     details: dict
     assignments: object = None
     events: pd.DataFrame | None = None
+    sample_diagnostics: pd.DataFrame | None = None
+    diagnostics: pd.DataFrame | None = None
+
+    def table(self,full=False):
+        from .reporting import table
+        return table(self,full)
+
+    def to_markdown(self,path=None,replace=False):
+        from .reporting import export_table
+        return export_table(self,path,'markdown',replace)
+
+    def to_latex(self,path=None,replace=False):
+        from .reporting import export_table
+        return export_table(self,path,'latex',replace)
+
+    def plot_events(self,model=None,ci_method='native',path=None):
+        from .events import plot_events
+        return plot_events(self,model,ci_method,path)
 
     def to_csv(self, path):
         self.summary.to_csv(path, index=False)
@@ -33,9 +51,13 @@ class SuiteResult:
         return result
 
     def __str__(self):
-        columns = ["estimator", "estimate", "native_p", "jackknife_p", "ri_beta_p", "ri_t_native_p", "status", "target_label"]
-        table = self.summary[columns].astype(object)
-        return table.where(pd.notna(table), "N/A").to_string(index=False)
+        table = self.table().astype(object)
+        text = table.where(pd.notna(table), "N/A").to_string(index=False)
+        if self.sample_diagnostics is not None and not self.sample_diagnostics.same_sample_as_first.all():
+            text += "\nSamples differ across models; inspect sample_diagnostics for rows, clusters, periods, and cohorts."
+        if self.diagnostics is not None and (self.diagnostics.status_code==2).any():
+            text += "\nNative inference is unavailable for some models; inspect diagnostics for method-specific outcomes."
+        return text
 
 
 def _methods(inference):
@@ -57,7 +79,7 @@ def _failure(exc):
         return "INVALID_INPUT"
     if isinstance(exc, (UnsupportedError, NotImplementedError)) or str(exc).startswith("UNSUPPORTED"):
         return "UNSUPPORTED"
-    if isinstance(exc, IdentificationError) or hasattr(exc, "reason") or str(exc).startswith("IDENTIFICATION_FAILURE"):
+    if isinstance(exc, IdentificationError) or type(exc).__name__=='IdentificationError' or hasattr(exc, "reason") or str(exc).startswith("IDENTIFICATION_FAILURE"):
         return "IDENTIFICATION_FAILURE"
     return "NUMERICAL_FAILURE"
 
@@ -71,7 +93,12 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
              data_mode="auto", estimators="all", target_mode="native",
              sample_mode="native", inference="standard", event_window=None,
              control_group="native", estimator_options=None, ri_reps=999, seed=0,
-             assignments=None, exact=False, null=0):
+             assignments=None, exact=False, null=0, specifications=None, level=.95,event_study=False):
+    if specifications is not None:
+        arguments = dict(locals())
+        arguments.pop('data'); arguments.pop('specifications')
+        from .models import run_named
+        return run_named(data, specifications, arguments)
     start = clock.perf_counter()
     selected = list(adapters.PACKAGES) if estimators == "all" else ([estimators] if isinstance(estimators, str) else list(estimators))
     selected = [_estimator_name(name) for name in selected]
@@ -201,4 +228,11 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
         row["runtime_total"] = setup + clock.perf_counter() - tick
         rows.append(row)
         details[name] = detail
-    return SuiteResult(pd.DataFrame(rows), details, draws, pd.DataFrame(events))
+    from .reporting import add_intervals
+    from .diagnostics import add_diagnostics
+    result=add_intervals(SuiteResult(pd.DataFrame(rows), details, draws, pd.DataFrame(events)),level,options)
+    result=add_diagnostics(result,prepared,methods)
+    if event_study:
+        from .events import add_events
+        result=add_events(result,prepared,options,event_window,level)
+    return result

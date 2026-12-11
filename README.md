@@ -91,7 +91,97 @@ result.to_csv("school_policy_comparison.csv")
 ```
 
 `result.summary` is a pandas DataFrame. `result.details` contains estimator and
-inference diagnostics; `print(result)` gives a wider comparison including p-values.
+inference diagnostics; `print(result)` gives a compact comparison. Use
+`result.table(full=True)` for p-values, confidence intervals, and method statuses.
+
+## Compare named specifications
+
+Give each specification a label. The same estimator can appear more than once,
+so regression adjustment and doubly robust CSDID can be compared directly:
+
+```python
+models = didsuite(data, y="test_score", time="year", cluster="school",
+    gvar="first_treat", data_mode="rcs", inference="full", ri_reps=99, seed=2026,
+    specifications={
+        "CSDID RA": {"estimator": "csdid", "covariates": ["baseline_score"],
+                     "options": {"method": "reg"}},
+        "CSDID DRIPW": {"estimator": "csdid", "covariates": ["baseline_score"],
+                        "options": {"method": "dripw"}},
+        "CDH": {"estimator": "cdh", "covariates": ["baseline_score"],
+                "options": {"effects": 2}}
+    })
+print(models)
+print(models.table(full=True))
+models.to_markdown("comparison.md")
+models.to_latex("comparison.tex")  # booktabs table; escape-safe labels
+```
+
+The legacy call with `estimators` and `estimator_options` still works unchanged.
+CSDID defaults to DRIPW unless its method is explicitly selected; the reported
+variant comes from the actual backend metadata. `level=.95` controls native
+and jackknife confidence intervals. Native intervals use the estimator's own
+normal or Student reference; standalone jackknife intervals use Student
+t with the number of inference clusters minus one degrees of freedom.
+
+Only named specifications perform model-specific complete-case selection for
+the declared variables. Add `"sample": boolean_selector` to a specification
+for an explicit restriction. An indexed pandas Series must match the input
+index exactly. The original single-call API continues to reject missing values.
+`models.sample_diagnostics` reports observations, clusters, treated and control
+clusters, periods, cohorts, rows lost to missing values, and overlap with the
+first model. Internal estimator support is recorded separately from input rows.
+
+Randomized assignments are shared only when row membership, cluster/cohort/time
+histories, and the checked within-family support agree. RA and DRIPW use the
+same draws when those conditions hold. Different families or differing samples
+receive deterministic separate streams with a reported reason. An explicit
+per-model `assignments` dictionary can supply verified external draws to each
+model. The program validates each matrix against that model's own cohort counts;
+it does not assert that different targets have become identical.
+
+## Read method diagnostics
+
+`result.diagnostics` has one row per model and method. Its status codes are
+0 PASS, 1 NOT_REQUESTED, 2 NATIVE_UNAVAILABLE, 3 UNSUPPORTED,
+4 IDENTIFICATION_FAILURE, and 5 NUMERICAL_FAILURE. The summary repeats these
+as, for example, `native_status` and `jackknife_status_code`. Native inference
+being unavailable is distinct from a failed point estimate or a failed deletion.
+The historical Python summary can report PASS with native inference unavailable;
+the explicit method codes are the comparable cross-language diagnostics.
+
+Every jackknife deletion is retained in `details[model]["methods"]["jackknife"]`.
+The deletion diagnostics identify removed cohorts and changed comparison support
+where the backend exposes it. An estimable surviving aggregate is recalculated
+with its own weights. No failed deletion is silently dropped. This rule does
+not permit silently omitting unidentified cells from the original full estimate.
+
+## Plot genuine event estimates
+
+Add `event_study=True` to request standardized dynamic output for CDH, stacked
+DiD, or panel LP-DiD. This opt-in also computes every cluster deletion at each
+horizon, so it costs more than returning scalar results. Static adapters report
+unsupported dynamics rather than manufacturing event coefficients.
+
+```python
+dynamic = didsuite(data, y="test_score", time="year", cluster="school",
+    gvar="first_treat", estimators="cdh", event_study=True,
+    estimator_options={"cdh": {"effects": 3}})
+print(dynamic.events)
+# First install the optional plotting dependency: pip install '.[plots]'
+dynamic.plot_events(ci_method="jackknife", path="cdh_events.pdf")
+```
+
+The event table reports native and jackknife SEs, degrees of freedom, confidence
+limits, and the actual number of treated clusters contributing at each horizon.
+Intervals are pointwise. A normalized reference period is labelled explicitly;
+a missing horizon or unavailable interval is never filled in. If any required
+deletion loses a particular horizon, its jackknife interval is unavailable even
+when the scalar aggregate remains estimable. A failed pooled LP target likewise
+does not erase shorter identified horizons. Use `model="label"` to select one
+row family when plotting named specifications.
+
+See [upstream compatibility](UPSTREAM_COMPATIBILITY.md) for the blocking pinned
+regressions and the separate latest-upstream numerical monitor.
 
 ## Compare more estimators
 
