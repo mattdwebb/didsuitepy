@@ -32,16 +32,19 @@ jobs:
       - name: Install official R comparator at the resolved revision
         env:
           GITHUB_PAT: ${{ github.token }}
+          NOT_CRAN: 'true'
         shell: Rscript {0}
         run: |
           source <- jsonlite::fromJSON('upstream-results/upstream-sources.json')
           sha <- source$latest_commit[source$estimator=='cdh']
-          options(repos=c(polars='https://rpolars.r-universe.dev', getOption('repos')))
+          stopifnot(length(sha)==1L, grepl('^[0-9a-f]{40}$',sha))
+          options(repos=c(polars='https://community.r-multiverse.org', getOption('repos')))
           # Solve the official DESCRIPTION constraints, including its suggested
-          # Polars runtime. any:: accepts an already installed compatible runtime;
-          # upgrade=FALSE retains dependencies unless a newer version is required.
-          pak::pkg_install(c(paste0('DIDmultiplegtDYN=github::Credible-Answers/did_multiplegt_dyn/R@',sha),
-                             'any::polars'), dependencies=TRUE, upgrade=FALSE, ask=FALSE)
+          # Polars runtime. As an indirect dependency, Polars keeps compatible
+          # installed versions and needs only its hard dependencies, not its own
+          # optional testing packages. NOT_CRAN enables upstream-verified binaries.
+          pak::pkg_install(paste0('DIDmultiplegtDYN=github::Credible-Answers/did_multiplegt_dyn/R@',sha),
+                           dependencies=TRUE, upgrade=FALSE, ask=FALSE)
           stopifnot(requireNamespace('DIDmultiplegtDYN',quietly=TRUE),
                     requireNamespace('polars',quietly=TRUE))
           writeLines(sha,'upstream-results/cdh-commit.txt')
