@@ -96,8 +96,9 @@ inference diagnostics; `print(result)` gives a wider comparison including p-valu
 ## Compare more estimators
 
 After installing all backends, run `python examples/all_rcs.py`. It uses the same
-data and covariates, regression adjustment for CSDID, and a stacked window from
-one year before through one year after adoption:
+data and covariates, regression adjustment for CSDID, a stacked window from
+one year before through one year after adoption, and two post-adoption effects
+for CDH:
 
 ```text
 estimator  estimate  native_se  jackknife_se status
@@ -109,6 +110,7 @@ estimator  estimate  native_se  jackknife_se status
     undid  2.391928        N/A      0.523918   PASS
    didint  2.394744        N/A      0.519843   PASS
   stacked  1.771243   0.251554      0.285132   PASS
+      cdh  1.648869   0.322484      0.422692   PASS
 ```
 
 UN-DID and DID-INT have no separate native analytic standard error for these
@@ -136,6 +138,10 @@ The supported families are:
 ### CDH dynamic DiD
 
 `cdh` is built into the suite; it needs no additional estimator installation.
+`dch` is an accepted alias in both `estimators` and `estimator_options`.
+Results use the canonical name `cdh`, and `estimators="all"` includes it once.
+Run `python examples/cdh.py` for a standalone example with native and jackknife
+standard errors and p-values.
 It follows `did_multiplegt_dyn` for binary absorbing treatment. For example,
 using the teaching data loaded above:
 

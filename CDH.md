@@ -5,6 +5,10 @@ the suite. The implementation is native to each language and is included with
 the suite. It does not require R from Python, Python from Stata, or the official
 CDH package at runtime.
 
+`dch` is an alias for `cdh`. It is accepted in estimator selections and option
+keys; results keep the canonical name `cdh`. Selecting both spellings or supplying
+both option keys is an error. The `all` selection includes CDH once.
+
 ## Target and controls
 
 This implementation covers **binary, absorbing treatment** on a complete,

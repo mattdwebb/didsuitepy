@@ -7,6 +7,47 @@ from didsuitepy import didsuite
 
 FIX=Path(__file__).parent/'fixtures/cdh'
 
+
+@pytest.mark.parametrize('selection', ['cdh', 'dch'])
+@pytest.mark.parametrize('option_key', ['cdh', 'dch'])
+def test_dch_alias_preserves_estimates_deletions_and_randomization(selection, option_key):
+    d = pd.read_csv(FIX/'weighted.csv')
+    draws = pd.read_csv(FIX/'assignments.csv', header=None).to_numpy()
+    options = {option_key: {'effects': 3}}
+    f = didsuite(d, y='y', time='time', cluster='state', gvar='g',
+                 covariates=['x1', 'x2'], estimators=selection, inference='full',
+                 assignments=draws, estimator_options=options)
+    ref = pd.read_csv(FIX/'inference_reference.csv').query('setting==1').iloc[0]
+    row = f.summary.iloc[0]
+    assert row.estimator == 'cdh' and row.status == 'PASS'
+    assert list(f.details) == ['cdh'] and set(f.events.estimator) == {'cdh'}
+    for name in ['estimate', 'native_se', 'jackknife_se', 'ri_beta_p', 'ri_t_native_p']:
+        assert row[name] == pytest.approx(ref[name], abs=2e-11)
+    assert len(f.details['cdh']['methods']['jackknife']['delete_estimates']) == 8
+    assert options == {option_key: {'effects': 3}}  # Do not mutate caller options.
+
+
+def test_dch_alias_rejects_duplicate_selection_and_option_keys():
+    d = pd.read_csv(FIX/'common.csv')
+    args = dict(y='y', time='time', cluster='state', gvar='g', inference='point')
+    with pytest.raises(ValueError, match='unique estimator'):
+        didsuite(d, estimators=['cdh', 'dch'], **args)
+    with pytest.raises(ValueError, match='unique after resolving aliases'):
+        didsuite(d, estimators='dch', estimator_options={'cdh': {}, 'dch': {}}, **args)
+    with pytest.raises(ValueError, match='unique estimator'):
+        didsuite(d, estimators='dch_unknown', **args)
+
+
+def test_all_includes_one_cdh_and_routes_alias_options():
+    d = pd.read_csv(FIX/'common.csv')
+    f = didsuite(d, y='y', time='time', cluster='state', gvar='g', estimators='all',
+                 inference='point', estimator_options={'dch': {'effects': 2}})
+    row = f.summary.loc[f.summary.estimator == 'cdh']
+    assert len(f.summary) == 10 and len(row) == 1 and row.iloc[0].status == 'PASS'
+    ref = pd.read_csv(FIX/'reference.csv').query(
+        'design=="common" and adjusted==0 and effects==2 and deletion==0').iloc[0]
+    assert row.iloc[0].estimate == pytest.approx(ref.estimate, abs=2e-11)
+
 def estimate(d,adjusted=0,effects=1,inference='standard',**kw):
     return didsuite(d,y='y',time='time',cluster='state',gvar='g',estimators='cdh',
         covariates=['x1','x2'] if adjusted else (),inference=inference,

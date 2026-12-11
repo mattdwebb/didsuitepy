@@ -62,6 +62,10 @@ def _failure(exc):
     return "NUMERICAL_FAILURE"
 
 
+def _estimator_name(name):
+    return "cdh" if name == "dch" else name
+
+
 def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
              cluster=None, assignment_unit=None, covariates=(), weights=None,
              data_mode="auto", estimators="all", target_mode="native",
@@ -70,6 +74,7 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
              assignments=None, exact=False, null=0):
     start = clock.perf_counter()
     selected = list(adapters.PACKAGES) if estimators == "all" else ([estimators] if isinstance(estimators, str) else list(estimators))
+    selected = [_estimator_name(name) for name in selected]
     if not selected or len(set(selected)) != len(selected) or set(selected) - set(adapters.PACKAGES):
         raise ValueError("select unique estimator names from the supported families")
     methods = _methods(inference)
@@ -79,7 +84,12 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
         raise ValueError("null must be finite")
     if target_mode == "harmonized" and event_window is None:
         raise ValueError("harmonized mode requires an explicit event window")
-    options = estimator_options or {}
+    options = {}
+    for name, values in (estimator_options or {}).items():
+        name = _estimator_name(name)
+        if name in options:
+            raise ValueError("estimator options must be unique after resolving aliases")
+        options[name] = values
     if set(options) - set(selected):
         raise ValueError("options supplied for an unselected estimator")
     prepared = prepare(data, y=y, time=time, unit=unit, group=group, cluster=cluster,
