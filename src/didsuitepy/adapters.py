@@ -60,6 +60,9 @@ def fit(name, prepared, options, *, native=False, event_window=None):
             kwargs["grouping"] = options["grouping"]
         if "aggregation_weights" in options:
             kwargs["aggregation_weights"] = options["aggregation_weights"]
+        if name == "didint":
+            cohorts = p.parent_cohorts or p.cohorts
+            kwargs["adoption"] = "common" if len(set(cohorts)-{0.0}) == 1 else "staggered"
         design = module.Design(p.data, **kwargs)
         result = {"estimate": float(design.point(engine=options.get("engine", "fast"))),
                   "target_label": TARGETS[name], "covariate_mode": "historical documented adjustment",
@@ -73,6 +76,11 @@ def fit(name, prepared, options, *, native=False, event_window=None):
             controls = [cell[2] for cell in design.last_support]
             result["min_controls"], result["max_controls"] = min(controls), max(controls)
             result["weighting_scheme"] = options.get("aggregation_weights", "post")
+        if name == "didint" and getattr(design, "last_adoption", None) == "common":
+            result["target_label"] = "Common-adoption group-period regression ATT"
+            result["weighting_scheme"] = "group-period observation counts"
+            result["cells_eligible"] = result["cells_used"]
+            result["covariate_mode"] = "treated post-population standardization (CCC int)"
         if native:
             if not hasattr(design, "native_cluster"):
                 raise UnsupportedError("no canonical native analytic VCE in historical implementation")
