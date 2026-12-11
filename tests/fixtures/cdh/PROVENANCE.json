@@ -8,14 +8,14 @@
   "rows": 162,
   "description": "Eight groups, seven periods, unequal cell counts; three adoption schedules, with/without covariates; every delete-one estimate.",
   "sha256": {
-    "assignments.csv": "3d168f31a038076d3cd3be1daa3da0a736ffcb93ce7c47d01b35162f29226f21",
-    "common.csv": "acba7c1839dc4695231b03a4f45311876ea589114c8fad6ddcaf364d97e8948c",
-    "extended_reference.csv": "77ff959164c716545f18ba317be7ebf89300e4c542f3ef03797448c019fbc634",
-    "inference_reference.csv": "73cedd4f133a92b65d4c63df2fdd4d5b0464e55335746995c9a729f1eb4efd61",
-    "reference.csv": "0e0249e3748ea84c59244a1e8e06c93fced95ab82eea719b3c5b1e19f28a2e2d",
-    "single_cohorts.csv": "0cd98332ae494df46088a027f4f42e50d4d07e505631234ed8d6ec57dcd59e50",
-    "staggered.csv": "a39c76511ca3e532bdc6674f20a30f73898e07e26e0901cb2998180525684640",
-    "weighted.csv": "acc87ae279e07d4dbcb8cbfbe874e7c467af29dab0c41d5624346fb97f45ef28"
+    "assignments.csv": "687b377b72574731773ddfcc7c656494a0c895ae4ff006d560baa97eaefc704c",
+    "common.csv": "4d16cf0929d42b050fe55570c1e65b2e8a11ef643ee6e897a41a5baf82ce6e0f",
+    "extended_reference.csv": "f2360c0b22f6fd4438c19db64cf93eae320ce5058c3120302babd707a180ec0c",
+    "inference_reference.csv": "412f46ded9a20134964186fc6e4c9ffda9855ee9eccded89567168808451226a",
+    "reference.csv": "e8cf3f1b11cbcf65a6af8d73f9e55ee63f2d1291596859cfae9286e9384c8221",
+    "single_cohorts.csv": "576b369c3662fa16f68ef0489b8072215219ea60d75f69a21cf3f3c4cdf8663e",
+    "staggered.csv": "44b83f4c9ff0aff258948305d4c6687070d94965e6375e006c3cb7cbe23af4c6",
+    "weighted.csv": "370fbd1cecceb59a00140d95cc39e12e0f0927c7f48a7f10acae58e81cdddf6c"
   },
   "extended_rows": 112,
   "extended_settings": "19 shared nonobserved assignments and all eight deletions; no controls, covariate adjustment, never controls, and unequal observation weights"
