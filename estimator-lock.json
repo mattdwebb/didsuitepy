@@ -6,7 +6,7 @@
       "estimator": "twfe",
       "package": "fasttwfepy",
       "repository": "mattdwebb/fasttwfepy",
-      "commit": "a5ad0b4d7b85d3f56f4b30fa42cca6e558420882",
+      "commit": "ec72acf25950761856fc00dc44ca6fc74f07eec3",
       "version": "0.1.2"
     },
     {
@@ -34,7 +34,7 @@
       "estimator": "csdid",
       "package": "fastcsdidpy",
       "repository": "mattdwebb/fastcsdid",
-      "commit": "dc267f2fd59cc7719ea72b2bff1b67897f509c1f",
+      "commit": "78312e22c7e13a99d7cee7d7d0f4f0668667d88b",
       "version": "1.0.1",
       "subdirectory": "python",
       "sibling_directory": "fastcsdid/python",
