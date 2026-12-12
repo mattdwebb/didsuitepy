@@ -45,9 +45,9 @@ def _count(name,prepared,point,event):
         return used.loc[used[COHORT]==used[prepared.time],prepared.cluster].nunique()
     return math.nan
 
-def standardized_events(name,prepared,options,window,level,point):
+def standardized_events(name,prepared,options,window,level,point,evaluator=None):
     raw=point.get('events',[])
-    evaluate=lambda p,native:_dynamic_fit(name,p,options,window,native)
+    evaluate=evaluator or (lambda p,native:_dynamic_fit(name,p,options,window,native))
     native_error=''
     try:
         native=evaluate(prepared,True)
@@ -58,7 +58,8 @@ def standardized_events(name,prepared,options,window,level,point):
     deletions=[]
     for cluster in clusters:
         try:
-            reduced=evaluate(prepared.without_cluster(cluster),False)
+            p=evaluate.without_cluster(prepared,cluster) if hasattr(evaluate,'without_cluster') else prepared.without_cluster(cluster)
+            reduced=evaluate(p,False)
             deletions.append({'cluster':str(cluster),'events':{v['event_time']:v for v in reduced.get('events',[])}})
         except Exception as exc:
             deletions.append({'cluster':str(cluster),'events':{},'reason':str(exc)})
@@ -101,7 +102,7 @@ def standardized_events(name,prepared,options,window,level,point):
         rows.append(row)
     return rows,deletions
 
-def add_events(result,prepared,options,window,level):
+def add_events(result,prepared,options,window,level,evaluators=None):
     rows=[]
     for name,detail in result.details.items():
         if name not in SUPPORTED:
@@ -122,7 +123,10 @@ def add_events(result,prepared,options,window,level):
             except Exception as exc:
                 detail['event_status']={'status':'UNSUPPORTED','reason':str(exc)}
                 continue
-        events,deletions=standardized_events(name,prepared,opts,routed,level,point)
+        evaluator=(evaluators or {}).get(name) if name=='cdh' else None
+        if evaluator is not None:
+            evaluator.event_variance=True  # Retained deletion-event SE metadata.
+        events,deletions=standardized_events(name,prepared,opts,routed,level,point,evaluator)
         rows.extend(events)
         detail['event_deletions']=deletions
         detail['event_status']={'status':'PASS' if all(r['status_code'] in (0,3) for r in events) else 'PARTIAL',

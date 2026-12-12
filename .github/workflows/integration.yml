@@ -75,7 +75,7 @@ jobs:
           suites = list(ET.parse('integration-results.xml').getroot().iter('testsuite'))
           counts = {key: sum(int(s.attrib.get(key, 0)) for s in suites)
                     for key in ('tests', 'failures', 'errors', 'skipped')}
-          assert counts['tests'] >= 142 and all(counts[k] == 0 for k in ('failures', 'errors', 'skipped')), counts
+          assert counts['tests'] >= 162 and all(counts[k] == 0 for k in ('failures', 'errors', 'skipped')), counts
           print(f"{counts['tests']} passed, 0 skipped")
           PY
       - run: python examples/all_rcs.py

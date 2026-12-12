@@ -18,7 +18,7 @@ def jackknife(prepared, evaluator, estimate, *, null=0, support="changing", full
         diagnostic={'cluster':str(cluster),'removed_cohorts':[],
                     'lost_support':None,'gained_support':None,'weights_recomputed':False}
         try:
-            reduced = prepared.without_cluster(cluster)
+            reduced = evaluator.without_cluster(prepared, cluster) if hasattr(evaluator, 'without_cluster') else prepared.without_cluster(cluster)
             diagnostic['removed_cohorts']=sorted(required_cohorts-(set(reduced.cohorts)-{0.0}))
             changed = (set(reduced.cohorts) - {0.0}) != required_cohorts
             if support == "fixed" and full_support is None and changed:
@@ -69,37 +69,52 @@ def jackknife(prepared, evaluator, estimate, *, null=0, support="changing", full
 def randomized(prepared, evaluator, assignments, methods, *, null=0, jackknife_support="changing"):
     # A nonzero sharp null changes outcomes once, before every reassignment/refit.
     adjusted = prepared.sharp_null_adjusted(null) if null else prepared
+    if null and hasattr(evaluator, 'for_sample'):
+        evaluator = evaluator.for_sample(adjusted)
     methods = tuple(methods)
     observed = {}
     stats = {method: [] for method in methods}
     failures = {method: [] for method in methods}
 
-    def evaluate(p, method):
-        result = evaluator(p, method == "ri_t_native")
-        if method == "ri_beta":
-            return result["estimate"]
-        if method == "ri_t_native":
-            return result["estimate"] / result["native_se"]
-        raise ValueError("Unsupported randomization statistic")
+    if set(methods) - {'ri_beta', 'ri_t_native'}:
+        raise ValueError('Unsupported randomization statistic')
 
-    for method in methods:
-        try:
-            observed[method] = evaluate(adjusted, method)
-        except Exception as exc:
-            failures[method].append({"assignment": "observed", "reason": str(exc)})
-    for index, row in enumerate(assignments.rows):
-        reassigned = adjusted.reassigned(row)
-        for method in methods:
-            if method not in observed:
-                continue
+    def evaluate(p, active):
+        values, errors, native_result = {}, {}, None
+        if 'ri_t_native' in active:
             try:
-                value = float(evaluate(reassigned, method))
+                native_result = evaluator(p, True)
+                value = float(native_result['estimate'] / native_result['native_se'])
                 if not math.isfinite(value):
-                    raise IdentificationError("nonfinite randomized statistic")
-                stats[method].append(value)
+                    raise IdentificationError('nonfinite randomized statistic')
+                values['ri_t_native'] = value
             except Exception as exc:
+                native_result = None
+                errors['ri_t_native'] = str(exc)
+        if 'ri_beta' in active:
+            try:
+                result = native_result if native_result is not None else evaluator(p, False)
+                value = float(result['estimate'])
+                if not math.isfinite(value):
+                    raise IdentificationError('nonfinite randomized statistic')
+                values['ri_beta'] = value
+            except Exception as exc:
+                errors['ri_beta'] = str(exc)
+        return values, errors
+
+    observed, errors = evaluate(adjusted, methods)
+    for method, reason in errors.items():
+        failures[method].append({'assignment': 'observed', 'reason': reason})
+    active = tuple(m for m in methods if m in observed)
+    for index, row in enumerate(assignments.rows):
+        reassigned = evaluator.reassigned(adjusted, row) if hasattr(evaluator, 'reassigned') else adjusted.reassigned(row)
+        values, errors = evaluate(reassigned, active)
+        for method in active:
+            if method in errors:
                 stats[method].append(float("nan"))
-                failures[method].append({"assignment": index, "reason": str(exc)})
+                failures[method].append({"assignment": index, "reason": errors[method]})
+            else:
+                stats[method].append(values[method])
     results = {}
     for method in methods:
         values = np.asarray(stats[method])
