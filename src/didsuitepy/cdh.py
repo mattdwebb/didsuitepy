@@ -11,7 +11,7 @@ from .data import COHORT
 from .errors import IdentificationError, UnsupportedError
 
 
-def cell_estimate(y, x, weight, first, *, effects=1, only_never=False):
+def cell_estimate(y, x, weight, first, *, effects=1, only_never=False, variance=True):
     """Estimate from group-period means, positive cell masses, and switch indices."""
     groups, periods = y.shape
     k = x.shape[2]
@@ -35,20 +35,21 @@ def cell_estimate(y, x, weight, first, *, effects=1, only_never=False):
             raise IdentificationError('CDH control first-difference regression is rank deficient')
         inv = np.linalg.inv(xx)
         theta = inv @ xy
-        for t in range(periods-1):
-            c = eligible[:, t]
-            n = int(c.sum())
-            if not n:
-                continue
-            w = weight[c, t+1]
-            adjusted = dy[c, t] - dx[c, t] @ theta
-            # Upstream uses a fitted-value subtraction and a cohort DOF factor.
-            residual[c, t] = adjusted - np.average(adjusted, weights=w) if n >= 2 else dy[c, t]
-            factor = math.sqrt(n/(n-1)) if n >= 2 else 1.0
-            theta_scores[c] += w[:, None] * centered[c, t] * residual[c, t, None] * factor
-        theta_scores = theta_scores @ inv
-        theta_scores[first < 2] = 0.0
-        theta_scores -= theta / groups
+        if variance:
+            for t in range(periods-1):
+                c = eligible[:, t]
+                n = int(c.sum())
+                if not n:
+                    continue
+                w = weight[c, t+1]
+                adjusted = dy[c, t] - dx[c, t] @ theta
+                # Upstream uses a fitted-value subtraction and a cohort DOF factor.
+                residual[c, t] = adjusted - np.average(adjusted, weights=w) if n >= 2 else dy[c, t]
+                factor = math.sqrt(n/(n-1)) if n >= 2 else 1.0
+                theta_scores[c] += w[:, None] * centered[c, t] * residual[c, t, None] * factor
+            theta_scores = theta_scores @ inv
+            theta_scores[first < 2] = 0.0
+            theta_scores -= theta / groups
     events = []; contributions = []; supports = []
     for h in range(1, effects+1):
         a = np.zeros((groups, periods))
@@ -72,22 +73,25 @@ def cell_estimate(y, x, weight, first, *, effects=1, only_never=False):
             if k:
                 dxlong[:, t] = x[:, t] - x[:, t-h]
                 delta[:, t] -= dxlong[:, t] @ theta
-            for mask, n in ((s, ns), (c, nc)):
-                pool = mask if n >= 2 else (s | c)
-                count = int(pool.sum())
-                center[mask, t] = np.average(delta[pool, t], weights=w[pool])
-                dof[mask, t] = math.sqrt(count/(count-1))
+            if variance:
+                for mask, n in ((s, ns), (c, nc)):
+                    pool = mask if n >= 2 else (s | c)
+                    count = int(pool.sum())
+                    center[mask, t] = np.average(delta[pool, t], weights=w[pool])
+                    dof[mask, t] = math.sqrt(count/(count-1))
             supports.extend((g, t, h) for g in np.flatnonzero(s))
         if mass == 0:
             continue
         a /= mass
         estimate = float(np.sum(a * delta))
-        score = np.sum(a * dof * (delta-center), axis=1)
-        if k:
-            m = np.sum(a[:, :, None] * dxlong, axis=(0, 1))
-            score -= theta_scores @ m
+        score = np.zeros(groups)
+        if variance:
+            score = np.sum(a * dof * (delta-center), axis=1)
+            if k:
+                m = np.sum(a[:, :, None] * dxlong, axis=(0, 1))
+                score -= theta_scores @ m
         events.append({'event_time': h-1, 'estimate': estimate, 'mass': float(mass),
-                       'native_se': float(np.linalg.norm(score))})
+                       'native_se': float(np.linalg.norm(score)) if variance else None})
         contributions.append(score)
     if not events:
         raise IdentificationError('CDH has no estimable switcher/control comparison')
@@ -98,7 +102,7 @@ def cell_estimate(y, x, weight, first, *, effects=1, only_never=False):
     return estimate, float(np.linalg.norm(native_contribution)), events, supports, theta
 
 
-def fit(prepared, options, *, native=False, event_window=None):
+def fit(prepared, options, *, native=False, event_window=None, _cells=None, _variance=True):
     p = prepared
     allowed = {'effects', 'control_group', 'jackknife_support'}
     if set(options)-allowed:
@@ -118,6 +122,34 @@ def fit(prepared, options, *, native=False, event_window=None):
     support = options.get('jackknife_support', 'changing')
     if support not in ('changing', 'fixed'):
         raise ValueError('jackknife_support must be changing or fixed')
+    if _cells is None:
+        times, y, x, weight = compile_cells(p)
+    else:
+        times, y, x, weight = _cells
+    gcount, tcount = y.shape
+    ti = {v:i for i,v in enumerate(times)}
+    first = np.array([ti[g] if g else tcount for g in p.cohorts])
+    estimate,se,events,used,theta = cell_estimate(y,x,weight,first,effects=int(effects),only_never=control=='never',variance=native or _variance)
+    result = dict(estimate=estimate, nobs=p.nobs if hasattr(p, "nobs") else len(p.data), nclusters=gcount,
+                  target_label='CDH average total effect (binary absorbing treatment)',
+                  weighting_scheme='treated group-period mass across supported horizons',
+                  covariate_mode='untreated first differences with period effects',
+                  control_group=control, jackknife_support=support,
+                  support=tuple((str(p.units[g]),float(times[t]),h) for g,t,h in used),
+                  events=events, nuisance_coefficients=theta.tolist(),
+                  target_compatible=False)
+    if native:
+        if not np.isfinite(se) or se <= 0:
+            raise IdentificationError('CDH native variance is zero or nonfinite')
+        stat=estimate/se
+        result.update(native_se=se,native_df=float('inf'),native_stat=stat,
+                      native_p=math.erfc(abs(stat)/math.sqrt(2)),native_distribution='normal',
+                      native_method='CDH dynamic group-level analytic normal')
+    return result
+
+
+def compile_cells(p):
+    """Compile assignment-independent weighted group-period primitives once."""
     times = np.sort(p.data[p.time].unique())
     if len(times)<2 or not np.allclose(np.diff(times), np.diff(times)[0], rtol=0, atol=1e-10):
         raise UnsupportedError('CDH requires an equally spaced time grid')
@@ -134,21 +166,4 @@ def fit(prepared, options, *, native=False, event_window=None):
             x[i,j] = np.average(block[list(p.covariates)],weights=w,axis=0)
     if np.any(weight <= 0):
         raise UnsupportedError('CDH currently requires observations in every group-period cell')
-    first = np.array([ti[g] if g else tcount for g in p.cohorts])
-    estimate,se,events,used,theta = cell_estimate(y,x,weight,first,effects=int(effects),only_never=control=='never')
-    result = dict(estimate=estimate, nobs=len(p.data), nclusters=gcount,
-                  target_label='CDH average total effect (binary absorbing treatment)',
-                  weighting_scheme='treated group-period mass across supported horizons',
-                  covariate_mode='untreated first differences with period effects',
-                  control_group=control, jackknife_support=support,
-                  support=tuple((str(p.units[g]),float(times[t]),h) for g,t,h in used),
-                  events=events, nuisance_coefficients=theta.tolist(),
-                  target_compatible=False)
-    if native:
-        if not np.isfinite(se) or se <= 0:
-            raise IdentificationError('CDH native variance is zero or nonfinite')
-        stat=estimate/se
-        result.update(native_se=se,native_df=float('inf'),native_stat=stat,
-                      native_p=math.erfc(abs(stat)/math.sqrt(2)),native_distribution='normal',
-                      native_method='CDH dynamic group-level analytic normal')
-    return result
+    return times, y, x, weight

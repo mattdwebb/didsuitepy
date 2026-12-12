@@ -1,5 +1,19 @@
 # Changes
 
+## Unreleased
+
+- CDH prepares weighted group-period primitives once per model and reuses them
+  across randomization assignments, cluster deletions, and event inference.
+- Prepared backend objects retain exact regression and local-comparison caches;
+  sensitive FLEX deletions and deletions changing the time grid use fresh
+  canonical estimation.
+- Coefficient and native-studentized randomization inference share successful
+  evaluations. A native-variance failure no longer prevents otherwise estimable
+  coefficient inference; method-specific failure diagnostics remain explicit.
+- Public point/event metadata, original sample counts, supported aggregation,
+  assignment streams, jackknife variance and degrees of freedom are preserved.
+  See [PERFORMANCE.md](PERFORMANCE.md) for the scope and fallbacks.
+
 ## 0.2.0
 
 - Named specifications compare adjustment choices and explicit samples, with

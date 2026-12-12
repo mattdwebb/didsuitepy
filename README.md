@@ -13,6 +13,11 @@ The suite does not make different estimands identical. Check the treatment
 timing, comparison group and aggregation used by each method before interpreting
 differences between rows.
 
+Jackknife and randomization inference reuse prepared data and estimator caches
+automatically. CDH works from saved group-period summaries, and the two RI
+statistics share an evaluation when possible. See [performance and numerical
+safeguards](PERFORMANCE.md) for supported paths and fallbacks.
+
 ## Install and get a first result
 
 Use Python 3.10 or newer in a virtual environment. Install directly from GitHub; this package is not distributed on PyPI. Download the candidate source or clone the repository, then run:

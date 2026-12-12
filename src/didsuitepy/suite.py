@@ -127,6 +127,7 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
                            exact=exact, supplied=assignments) if ri_methods else None
     setup = clock.perf_counter() - start
     rows, details, events = [], {}, []
+    evaluators = {}
     for name in selected:
         tick = clock.perf_counter()
         row = dict.fromkeys(FIELDS)
@@ -150,7 +151,9 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
             routed_window = (-1, event_window[1])
         if target_mode == "native":
             row["event_window"] = routed_window
-        evaluator = lambda p, native: adapters.fit(name, p, native_options, native=native, event_window=routed_window)
+        from .prepared import make_evaluator
+        evaluator = make_evaluator(name, prepared, native_options, routed_window)
+        evaluators[name] = evaluator
         try:
             if target_mode == "harmonized" and "event_window" in options.get(name, {}):
                 raise UnsupportedError("per-estimator window overrides are incompatible with a harmonized request")
@@ -204,23 +207,26 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
                 if jk["status"] != "PASS":
                     detail["failures"].append(jk["failure_reason"])
                 row["runtime_jk"] = clock.perf_counter() - method_start
-            for method in ri_methods:
+            if ri_methods:
                 method_start = clock.perf_counter()
                 # Unsupported native inference is N/A, never a fabricated p-value.
-                if method == "ri_t_native":
+                active_ri = list(ri_methods)
+                if 'ri_t_native' in active_ri:
                     try:
                         evaluator(prepared, True)
                     except UnsupportedError as exc:
-                        detail["methods"][method] = {"status": "UNSUPPORTED", "reason": str(exc)}
-                        continue
-                result = randomized(prepared, evaluator, draws, (method,), null=null,
-                                    jackknife_support=jk_support)[method]
-                detail["methods"][method] = result
-                row[method + "_p"] = result["p"]
-                key = "runtime_ri"
-                row[key] = (row[key] or 0) + clock.perf_counter() - method_start
-                if result["status"] != "PASS":
-                    detail["failures"].append(f"{method}: one or more required assignments failed")
+                        detail['methods']['ri_t_native'] = {'status': 'UNSUPPORTED', 'reason': str(exc)}
+                        active_ri.remove('ri_t_native')
+                    except Exception:
+                        pass  # The joint pass records native failures separately.
+                randomized_results = randomized(prepared, evaluator, draws, active_ri, null=null,
+                                                jackknife_support=jk_support) if active_ri else {}
+                for method, result in randomized_results.items():
+                    detail['methods'][method] = result
+                    row[method + '_p'] = result['p']
+                    if result['status'] != 'PASS':
+                        detail['failures'].append(f'{method}: one or more required assignments failed')
+                row['runtime_ri'] = clock.perf_counter() - method_start
             if detail["failures"]:
                 row.update(status="IDENTIFICATION_FAILURE", failure_reason="; ".join(detail["failures"]))
         except Exception as exc:
@@ -234,5 +240,5 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
     result=add_diagnostics(result,prepared,methods)
     if event_study:
         from .events import add_events
-        result=add_events(result,prepared,options,event_window,level)
+        result=add_events(result,prepared,options,event_window,level,evaluators)
     return result

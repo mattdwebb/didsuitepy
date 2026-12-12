@@ -39,59 +39,8 @@ def fit(name, prepared, options, *, native=False, event_window=None):
         raise UnsupportedError(f"{PACKAGES[name]} or a dependency is not installed: {exc.name}") from exc
     p = prepared
     if name in LEGACY:
-        if event_window is not None:
-            raise UnsupportedError("historical scalar adapter has no event-window restriction")
-        if p.assignment_unit != p.cluster:
-            raise UnsupportedError("historical Design conflates assignment and inference-cluster units")
-        if p.mode == "panel" and p.unit != p.cluster:
-            raise UnsupportedError("historical adapter uses cluster FE, not distinct individual-panel FE")
-        if p.weights and name not in ("did2s", "flex"):
-            raise UnsupportedError("historical adapter does not support observation weights")
-        allowed = {"engine"} | ({"grouping"} if name == "flex" else set())
-        if name == "undid":
-            allowed.add("aggregation_weights")
-        if set(options) - allowed:
-            raise UnsupportedError(f"unsupported estimator options: {sorted(set(options) - allowed)}")
-        kwargs = dict(outcome=p.y, cluster=p.cluster, time=p.time,
-                      assignment=dict(zip(p.units, p.cohorts)), covariates=p.covariates)
-        if p.weights:
-            kwargs["weights"] = p.weights
-        if "grouping" in options:
-            kwargs["grouping"] = options["grouping"]
-        if "aggregation_weights" in options:
-            kwargs["aggregation_weights"] = options["aggregation_weights"]
-        if name == "didint":
-            cohorts = p.parent_cohorts or p.cohorts
-            kwargs["adoption"] = "common" if len(set(cohorts)-{0.0}) == 1 else "staggered"
-        design = module.Design(p.data, **kwargs)
-        result = {"estimate": float(design.point(engine=options.get("engine", "fast"))),
-                  "target_label": TARGETS[name], "covariate_mode": "historical documented adjustment",
-                  "cohorts_used": sorted(set(p.cohorts) - {0.0}),
-                  "weighting_scheme": "native", "nobs": len(p.data),
-                  "nclusters": p.data[p.cluster].nunique()}
-        if hasattr(design, "last_support"):
-            result["support"] = design.last_support
-            result["cells_used"] = len(design.last_support)
-            result["cells_eligible"] = sum(int(np.sum(design.times >= g)) for g in design.assignment if g>0)
-            controls = [cell[2] for cell in design.last_support]
-            result["min_controls"], result["max_controls"] = min(controls), max(controls)
-            result["weighting_scheme"] = options.get("aggregation_weights", "post")
-        if name == "didint" and getattr(design, "last_adoption", None) == "common":
-            result["target_label"] = "Common-adoption group-period regression ATT"
-            result["weighting_scheme"] = "group-period observation counts"
-            result["cells_eligible"] = result["cells_used"]
-            result["covariate_mode"] = "treated post-population standardization (CCC int)"
-        if native:
-            if not hasattr(design, "native_cluster"):
-                raise UnsupportedError("no canonical native analytic VCE in historical implementation")
-            vce = design.native_cluster(engine=options.get("engine", "fast"))
-            for key in ("method", "se", "stat", "df", "p", "distribution"):
-                result["native_" + key] = vce.get("native_cluster_" + key)
-            # Historical FLEX calls its Student reference "t". Normalize the
-            # adapter metadata so nonzero-null inference uses that same law.
-            if result.get("native_distribution") == "t":
-                result["native_distribution"] = "student_t"
-            result["native_details"] = vce
+        design = _legacy_design(name, p, options, module, event_window)
+        result = _legacy_result(name, p, options, design, native)
     else:
         if not hasattr(module, "fit"):
             raise UnsupportedError("native package fit adapter is not available")
@@ -216,4 +165,64 @@ def _comparison_csdid(result, frame, prepared, *, allow_partial=False, weighting
                   target_label=("comparison-period treated-mass" if weighting == "comparison" else "cohort-mass") + " weighted group-time ATT")
     result["metadata"] = dict(result["metadata"], aggregation_weighting=weighting,
                              deleted_sample_partial_support=bool(not valid.all()))
+    return result
+
+
+def _legacy_design(name, p, options, module, event_window=None):
+    if event_window is not None:
+        raise UnsupportedError("historical scalar adapter has no event-window restriction")
+    if p.assignment_unit != p.cluster:
+        raise UnsupportedError("historical Design conflates assignment and inference-cluster units")
+    if p.mode == "panel" and p.unit != p.cluster:
+        raise UnsupportedError("historical adapter uses cluster FE, not distinct individual-panel FE")
+    if p.weights and name not in ("did2s", "flex"):
+        raise UnsupportedError("historical adapter does not support observation weights")
+    allowed = {"engine"} | ({"grouping"} if name == "flex" else set())
+    if name == "undid":
+        allowed.add("aggregation_weights")
+    if set(options) - allowed:
+        raise UnsupportedError(f"unsupported estimator options: {sorted(set(options) - allowed)}")
+    kwargs = dict(outcome=p.y, cluster=p.cluster, time=p.time,
+                  assignment=dict(zip(p.units, p.cohorts)), covariates=p.covariates)
+    if p.weights:
+        kwargs["weights"] = p.weights
+    if "grouping" in options:
+        kwargs["grouping"] = options["grouping"]
+    if "aggregation_weights" in options:
+        kwargs["aggregation_weights"] = options["aggregation_weights"]
+    if name == "didint":
+        cohorts = p.parent_cohorts or p.cohorts
+        kwargs["adoption"] = "common" if len(set(cohorts)-{0.0}) == 1 else "staggered"
+    return module.Design(p.data, **kwargs)
+
+
+def _legacy_result(name, p, options, design, native, assignment=None, omit=None):
+    result = {"estimate": float(design.point(assignment, omit=omit, engine=options.get("engine", "fast"))),
+              "target_label": TARGETS[name], "covariate_mode": "historical documented adjustment",
+              "cohorts_used": sorted(set(p.cohorts) - {0.0}),
+              "weighting_scheme": "native", "nobs": p.nobs if hasattr(p, "nobs") else len(p.data),
+              "nclusters": len(p.units)}
+    if hasattr(design, "last_support"):
+        result["support"] = design.last_support
+        result["cells_used"] = len(design.last_support)
+        result["cells_eligible"] = sum(int(np.sum(design.times >= g)) for g in p.cohorts if g>0)
+        controls = [cell[2] for cell in design.last_support]
+        result["min_controls"], result["max_controls"] = min(controls), max(controls)
+        result["weighting_scheme"] = options.get("aggregation_weights", "post")
+    if name == "didint" and getattr(design, "last_adoption", None) == "common":
+        result["target_label"] = "Common-adoption group-period regression ATT"
+        result["weighting_scheme"] = "group-period observation counts"
+        result["cells_eligible"] = result["cells_used"]
+        result["covariate_mode"] = "treated post-population standardization (CCC int)"
+    if native:
+        if not hasattr(design, "native_cluster"):
+            raise UnsupportedError("no canonical native analytic VCE in historical implementation")
+        vce = design.native_cluster(engine=options.get("engine", "fast"))
+        for key in ("method", "se", "stat", "df", "p", "distribution"):
+            result["native_" + key] = vce.get("native_cluster_" + key)
+        # Historical FLEX calls its Student reference "t". Normalize the
+        # adapter metadata so nonzero-null inference uses that same law.
+        if result.get("native_distribution") == "t":
+            result["native_distribution"] = "student_t"
+        result["native_details"] = vce
     return result
