@@ -93,10 +93,13 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
              data_mode="auto", estimators="all", target_mode="native",
              sample_mode="native", inference="standard", event_window=None,
              control_group="native", estimator_options=None, ri_reps=999, seed=0,
-             assignments=None, exact=False, null=0, specifications=None, level=.95,event_study=False):
+             assignments=None, exact=False, null=0, specifications=None, level=.95,event_study=False,
+             ri_workers=1,ri_checkpoint=None,ri_resume=True,ri_progress=False,_ri_model=None):
+    from .ri_jobs import validate_options
+    validate_options(ri_workers,ri_checkpoint,ri_resume,ri_progress)
     if specifications is not None:
         arguments = dict(locals())
-        arguments.pop('data'); arguments.pop('specifications')
+        arguments.pop('data'); arguments.pop('specifications'); arguments.pop('validate_options')
         from .models import run_named
         return run_named(data, specifications, arguments)
     start = clock.perf_counter()
@@ -128,6 +131,8 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
     setup = clock.perf_counter() - start
     rows, details, events = [], {}, []
     evaluators = {}
+    from .prepared import PreparationContext
+    context = PreparationContext(prepared,share_linear={'did2s','bjs'} <= set(selected) and weights is None)
     for name in selected:
         tick = clock.perf_counter()
         row = dict.fromkeys(FIELDS)
@@ -152,7 +157,7 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
         if target_mode == "native":
             row["event_window"] = routed_window
         from .prepared import make_evaluator
-        evaluator = make_evaluator(name, prepared, native_options, routed_window)
+        evaluator = make_evaluator(name, prepared, native_options, routed_window, context=context)
         evaluators[name] = evaluator
         try:
             if target_mode == "harmonized" and "event_window" in options.get(name, {}):
@@ -220,16 +225,22 @@ def didsuite(data, *, y, time, unit=None, group=None, gvar=None, treatment=None,
                     except Exception:
                         pass  # The joint pass records native failures separately.
                 randomized_results = randomized(prepared, evaluator, draws, active_ri, null=null,
-                                                jackknife_support=jk_support) if active_ri else {}
+                                                jackknife_support=jk_support,ri_workers=ri_workers,ri_checkpoint=ri_checkpoint,
+                                                ri_resume=ri_resume,ri_progress=ri_progress,model=_ri_model or name) if active_ri else {}
                 for method, result in randomized_results.items():
                     detail['methods'][method] = result
                     row[method + '_p'] = result['p']
                     if result['status'] != 'PASS':
                         detail['failures'].append(f'{method}: one or more required assignments failed')
                 row['runtime_ri'] = clock.perf_counter() - method_start
+            if not detail["failures"] and any(v.get("status") != "PASS" for v in detail["methods"].values()):
+                row.update(status="PARTIAL",failure_reason="one or more requested inference methods unavailable")
             if detail["failures"]:
                 row.update(status="IDENTIFICATION_FAILURE", failure_reason="; ".join(detail["failures"]))
         except Exception as exc:
+            from .ri_jobs import RIJobError
+            if isinstance(exc,RIJobError):
+                raise
             row.update(status=_failure(exc), failure_reason=str(exc))
         row["runtime_total"] = setup + clock.perf_counter() - tick
         rows.append(row)

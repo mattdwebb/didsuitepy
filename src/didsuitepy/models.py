@@ -102,6 +102,7 @@ def run_named(data, specifications, arguments):
                     group['draws']=assignment_set(prep.cohorts,units=prep.units,reps=arguments['ri_reps'],seed=derived,exact=arguments['exact'],supplied=supplied)
                 draws=group['draws']
         call=dict(arguments,estimators=d['estimator'],covariates=d['covariates'],estimator_options={d['estimator']:d['options']},assignments=draws)
+        call['_ri_model']=name
         result=didsuite(d['data'],**call)
         row=result.summary.copy(); row.insert(0,'model',name)
         row['sample_signature']=d['sample_hash']; row['sample_nobs']=len(d['data'])

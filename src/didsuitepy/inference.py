@@ -66,7 +66,8 @@ def jackknife(prepared, evaluator, estimate, *, null=0, support="changing", full
     return result
 
 
-def randomized(prepared, evaluator, assignments, methods, *, null=0, jackknife_support="changing"):
+def randomized(prepared, evaluator, assignments, methods, *, null=0, jackknife_support="changing",
+               ri_workers=1, ri_checkpoint=None, ri_resume=True, ri_progress=False, model=None):
     # A nonzero sharp null changes outcomes once, before every reassignment/refit.
     adjusted = prepared.sharp_null_adjusted(null) if null else prepared
     if null and hasattr(evaluator, 'for_sample'):
@@ -79,40 +80,29 @@ def randomized(prepared, evaluator, assignments, methods, *, null=0, jackknife_s
     if set(methods) - {'ri_beta', 'ri_t_native'}:
         raise ValueError('Unsupported randomization statistic')
 
-    def evaluate(p, active):
-        values, errors, native_result = {}, {}, None
-        if 'ri_t_native' in active:
-            try:
-                native_result = evaluator(p, True)
-                value = float(native_result['estimate'] / native_result['native_se'])
-                if not math.isfinite(value):
-                    raise IdentificationError('nonfinite randomized statistic')
-                values['ri_t_native'] = value
-            except Exception as exc:
-                native_result = None
-                errors['ri_t_native'] = str(exc)
-        if 'ri_beta' in active:
-            try:
-                result = native_result if native_result is not None else evaluator(p, False)
-                value = float(result['estimate'])
-                if not math.isfinite(value):
-                    raise IdentificationError('nonfinite randomized statistic')
-                values['ri_beta'] = value
-            except Exception as exc:
-                errors['ri_beta'] = str(exc)
-        return values, errors
-
-    observed, errors = evaluate(adjusted, methods)
+    observed, errors = evaluate_statistics(adjusted, evaluator, methods)
     for method, reason in errors.items():
         failures[method].append({'assignment': 'observed', 'reason': reason})
     active = tuple(m for m in methods if m in observed)
-    for index, row in enumerate(assignments.rows):
-        reassigned = evaluator.reassigned(adjusted, row) if hasattr(evaluator, 'reassigned') else adjusted.reassigned(row)
-        values, errors = evaluate(reassigned, active)
+    if ri_workers != 1 or ri_checkpoint is not None or ri_progress:
+        from .ri_jobs import run_draws, RIJobError
+        try:
+            completed = run_draws(adjusted,evaluator,assignments.rows,active,
+                workers=ri_workers,checkpoint=ri_checkpoint,resume=ri_resume,progress=ri_progress,model=model)
+        except Exception as exc:
+            raise RIJobError(str(exc)) from exc
+    else:
+        completed=[]
+        for index,row in enumerate(assignments.rows):
+            reassigned = evaluator.reassigned(adjusted,row) if hasattr(evaluator,'reassigned') else adjusted.reassigned(row)
+            values,errors = evaluate_statistics(reassigned,evaluator,active)
+            completed.append(dict(index=index,values=values,errors=errors))
+    for item in completed:
+        index,values,errors=item['index'],item['values'],item['errors']
         for method in active:
             if method in errors:
                 stats[method].append(float("nan"))
-                failures[method].append({"assignment": index, "reason": errors[method]})
+                failures[method].append({"assignment":index,"reason":errors[method]})
             else:
                 stats[method].append(values[method])
     results = {}
@@ -130,3 +120,27 @@ def randomized(prepared, evaluator, assignments, methods, *, null=0, jackknife_s
                                    statistics=stats[method], failures=[],
                                    tail="inclusive absolute; numerical ties within 64 eps * max(1, magnitudes)")
     return results
+
+
+def evaluate_statistics(p, evaluator, active):
+    values, errors, native_result = {}, {}, None
+    if 'ri_t_native' in active:
+        try:
+            native_result = evaluator(p, True)
+            value = float(native_result['estimate'] / native_result['native_se'])
+            if not math.isfinite(value):
+                raise IdentificationError('nonfinite randomized statistic')
+            values['ri_t_native'] = value
+        except Exception as exc:
+            native_result = None
+            errors['ri_t_native'] = str(exc)
+    if 'ri_beta' in active:
+        try:
+            result = native_result if native_result is not None else evaluator(p, False)
+            value = float(result['estimate'])
+            if not math.isfinite(value):
+                raise IdentificationError('nonfinite randomized statistic')
+            values['ri_beta'] = value
+        except Exception as exc:
+            errors['ri_beta'] = str(exc)
+    return values, errors

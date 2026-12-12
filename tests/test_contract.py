@@ -131,7 +131,7 @@ def test_historical_point_and_jk_parity(name):
     design = importlib.import_module(PACKAGES[name]).Design(data, outcome="y", time="year", cluster="state", assignment=data.groupby("state").g.first().to_dict())
     result = didsuite(data, y="y", time="year", cluster="state", gvar="g", estimators=name)
     row = result.summary.iloc[0]
-    assert row.status == "PASS", row.failure_reason
+    assert row.status == ("PARTIAL" if name in ("undid", "didint") else "PASS"), row.failure_reason
     assert row.estimate == pytest.approx(design.point(), abs=1e-10)
     assert row.jackknife_se == pytest.approx(design.jackknife()["standard_error"], abs=1e-10)
 

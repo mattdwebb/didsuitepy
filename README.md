@@ -341,15 +341,26 @@ names; that restriction does not remove the suite's separately tested methods.
 See [jackknife support and identification](JACKKNIFE_SUPPORT.md) for surviving
 ATT aggregation, full-sample failures, overlap limits, and interface differences.
 
-## Cross-language summary status (P-5)
+## Cross-language summary status
 
-Python and R summarize unavailable requested inference differently. Python uses
-`PASS` when the point estimate and supported requested calculations succeed;
-unsupported native inference is recorded as `UNSUPPORTED` in each method's
-details and as N/A in the summary. R uses `PARTIAL` if any requested method is
-unavailable, including native inference for the UN-DID and DID-INT aggregates.
-The available estimates and standard errors agree; the label difference does
-not indicate an additional R estimation failure. Compare method-level statuses
-and values, not just the row label. If only supported methods are requested,
-both languages report `PASS`. Neither language supplies an invented native SE
-or discards failed required jackknife deletions to obtain a passing row.
+R, Stata, and Python use `PARTIAL` when a requested inference method is
+unavailable but the supported calculations succeed. This includes requests for
+native inference with the UN-DID and DID-INT aggregates. Method-level diagnostics
+identify the unavailable procedure, and its standard error and p-value remain
+N/A. Requesting only supported procedures gives `PASS`. A failed required
+deletion or randomized assignment remains a failure.
+
+## Repeated estimation and longer RI jobs
+
+The suite reuses validated sample indexing and compatible linear cross-products.
+LP-DiD reuses panel differences; stacked DiD uses weighted cell QR compression;
+CSDID has a coefficient-only path for deletions and coefficient RI. Treatment
+eligibility, nuisance models, corrective weights, and supported aggregates are
+recomputed under each assignment. Public observed event and native-VCE outputs
+remain available. Unstable compressed designs use the transparent reference path.
+
+For longer jobs, use `ri_workers`, `ri_checkpoint`, `ri_resume`, and `ri_progress`.
+The [RI job guide](RI_JOBS.md) gives a runnable script pattern and explains
+deterministic draws, interruption recovery, and checkpoint confidentiality.
+The [prepared-estimation notes](PREPARED_ESTIMATION.md) describe the numerical
+checks, fallback rules, and illustrative complete-command timings.

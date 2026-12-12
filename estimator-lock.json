@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "Pinned public repository commits; canonical Fast CSDID v1.0.1; CDH built into the suite",
+  "status": "Pinned public source commits including prepared-estimation APIs; CDH built into the suite",
   "estimators": [
     {
       "estimator": "twfe",
@@ -13,14 +13,14 @@
       "estimator": "did2s",
       "package": "fastdid2spy",
       "repository": "mattdwebb/fastdid2spy",
-      "commit": "570fe76f0835ab6a2d89fc1b10c39cf047257112",
+      "commit": "ce0dff9f3eb82e90bf092580682f8f1e66b797bb",
       "version": "0.1.0"
     },
     {
       "estimator": "bjs",
       "package": "fastbjspy",
       "repository": "mattdwebb/fastbjspy",
-      "commit": "aea6c52236c513b00544d530ad1c3fb437717d6b",
+      "commit": "87a1e85c94dbda7d4201ec939df915f28e9fc3b3",
       "version": "0.1.2"
     },
     {
@@ -34,12 +34,11 @@
       "estimator": "csdid",
       "package": "fastcsdidpy",
       "repository": "mattdwebb/fastcsdid",
-      "commit": "bf4a7ada2e3e0dabaa693a050ab3f6df32416904",
+      "commit": "dc267f2fd59cc7719ea72b2bff1b67897f509c1f",
       "version": "1.0.1",
       "subdirectory": "python",
       "sibling_directory": "fastcsdid/python",
-      "tag": "v1.0.1",
-      "tag_status": "published; annotated v1.0.1 resolves to the pinned commit; immutable"
+      "tag_status": "Unreleased commit after immutable v1.0.1; no new tag"
     },
     {
       "estimator": "undid",
@@ -59,14 +58,14 @@
       "estimator": "stacked",
       "package": "faststackedpy",
       "repository": "mattdwebb/faststackedpy",
-      "commit": "9710cd7be82cc400075fc736c05f0beef0b9b607",
+      "commit": "1fbc0a8a37b63230d6a12b06fa4d297a7d016d4f",
       "version": "0.1.0"
     },
     {
       "estimator": "lpdid",
       "package": "fastlpdidpy",
       "repository": "mattdwebb/fastlpdidpy",
-      "commit": "67a25d6a1c87e00395fa55c15ff69b3efc1fe09c",
+      "commit": "177e3743d908855b36ef246e2e7dfa8c4af3fd64",
       "version": "0.1.0.dev0"
     }
   ],
