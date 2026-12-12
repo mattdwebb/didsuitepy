@@ -101,6 +101,20 @@ def test_observed_reuse_is_isolated_from_mutable_results_and_other_assignments()
     assert cached(p,True)==adapters.fit('cdh',p,{'effects':3},native=True)
 
 
+def test_missing_prepared_backend_retains_unsupported_status(monkeypatch):
+    from didsuitepy import prepared as module
+    original=module.importlib.import_module
+    def missing(name,*args,**kwargs):
+        if name=='fasttwfepy':
+            raise ModuleNotFoundError('backend unavailable',name=name)
+        return original(name,*args,**kwargs)
+    monkeypatch.setattr(module.importlib,'import_module',missing)
+    d=pd.read_csv(FIX/'weighted.csv')
+    result=didsuite(d,y='y',time='time',cluster='state',gvar='g',estimators='twfe')
+    assert result.summary.iloc[0].status=='UNSUPPORTED'
+    assert 'fasttwfepy' in result.summary.iloc[0].failure_reason
+
+
 @pytest.mark.parametrize('name', ['twfe','did2s','bjs','flex','undid','didint'])
 def test_prepared_legacy_all_deletions_preserve_metadata_and_support(name):
     pytest.importorskip(adapters.PACKAGES[name])

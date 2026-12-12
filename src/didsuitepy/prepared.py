@@ -10,7 +10,7 @@ import importlib
 import math
 import numpy as np
 from . import adapters
-from .errors import IdentificationError
+from .errors import IdentificationError, UnsupportedError
 
 
 @dataclass(frozen=True)
@@ -83,7 +83,10 @@ class PreparedEvaluator:
 
     def _legacy(self, p, native, omit):
         if self.design is None:
-            module = importlib.import_module(adapters.PACKAGES[self.name])
+            try:
+                module = importlib.import_module(adapters.PACKAGES[self.name])
+            except ModuleNotFoundError as exc:
+                raise UnsupportedError(f'{adapters.PACKAGES[self.name]} or a dependency is not installed: {exc.name}') from exc
             self.design = adapters._legacy_design(self.name, self.source, self.options, module, self.window)
             if tuple(self.design.states) != self.source.units:
                 raise ValueError('prepared backend assignment ordering differs from the suite')
