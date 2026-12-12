@@ -12,6 +12,7 @@ result = didsuite(data, y="test_score", time="year", cluster="school",
                                      "cdh": {"effects": 2}})
 columns = ["estimator", "estimate", "native_se", "jackknife_se", "status"]
 print(result.summary[columns].to_string(index=False, na_rep="N/A", float_format=lambda x: f"{x:.6f}"))
-assert (result.summary.status == "PASS").all(), result.summary.failure_reason.to_list()
+expected = result.summary.estimator.map(lambda name: "PARTIAL" if name in ("undid", "didint") else "PASS")
+assert (result.summary.status == expected).all(), result.summary.failure_reason.to_list()
 for name in ["undid", "didint"]:
     assert result.details[name]["methods"]["native"]["status"] == "UNSUPPORTED"

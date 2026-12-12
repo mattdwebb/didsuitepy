@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased: prepared estimation and RI jobs
+
+Added prepared LP-DiD/stacked/CSDID evaluation, shared immutable sample and compatible linear moments, deterministic process RI with atomic checkpoint/restart, and consistent PARTIAL summaries for unavailable requested inference.
+
+
 ## Unreleased
 
 - CDH prepares weighted group-period primitives once per model and reuses them

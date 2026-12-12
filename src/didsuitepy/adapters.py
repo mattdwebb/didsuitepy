@@ -71,37 +71,7 @@ def fit(name, prepared, options, *, native=False, event_window=None):
             if csdid_weights == "comparison" or (incomplete and allow_partial):
                 result = _comparison_csdid(result, frame, p, allow_partial=allow_partial,
                                            weighting=csdid_weights)
-        if not isinstance(result, dict):
-            raise TypeError("native fit must return a dictionary")
-        metadata = result.get("metadata", {})
-        result = dict(result)
-        result.setdefault("nobs", result.get("n_used", result.get("n_obs", len(frame))))
-        result.setdefault("nclusters", result.get("n_clusters", frame[p.cluster].nunique()))
-        result.setdefault("cohorts_used", result.get("cohorts", sorted(set(p.cohorts)-{0.0})))
-        result.setdefault("covariate_mode", metadata.get("covariate_timing", "see estimator specification"))
-        result.setdefault("weighting_scheme", metadata.get("aggregation_weighting", "native"))
-        result.setdefault("target_compatible", metadata.get("target_compatible", False))
-        result.setdefault("native_method", metadata.get("native_vce"))
-        result.setdefault("native_df", result.get("df"))
-        if name == "csdid":
-            result["jackknife_support"] = metadata["jackknife_support"]
-            result["cells_used"] = int(np.isfinite(result["group_time"].estimate).sum())
-            result["cells_eligible"] = len(result["group_time"])
-            columns = ["group", "base", "post", "event"]
-            result["support"] = tuple(result["group_time"].loc[np.isfinite(result["group_time"].estimate),columns].itertuples(index=False, name=None))
-        if name == "stacked":
-            result.setdefault("native_distribution", "student_t")
-        if name == "lpdid":
-            result["native_method"] = result.get("native_vce")
-            result["native_distribution"] = "student_t" if result.get("native_df") else "normal"
-            result["covariate_mode"] = result.get("covariate_timing")
-            result["weighting_scheme"] = result.get("weighting")
-            result["events"] = [dict(event_time=row["horizon"], **{k:v for k,v in row.items() if k != "horizon"})
-                                for row in result.get("horizons", [])]
-        if native and result.get("native_se") is not None and result["native_se"] > 0:
-            result.setdefault("native_stat", result["estimate"] / result["native_se"])
-        if native and result.get("native_se") is None:
-            raise UnsupportedError("native package does not return a validated analytic SE")
+        result = normalize_result(name, result, p, native, len(frame))
     if not math.isfinite(result["estimate"]):
         raise IdentificationError("nonfinite estimate")
     if native and (not math.isfinite(result["native_se"]) or result["native_se"] <= 0):
@@ -132,6 +102,15 @@ def _comparison_csdid(result, frame, prepared, *, allow_partial=False, weighting
         raise IdentificationError("One or more required CSDID ATT(g,t) cells are unidentified")
     if not valid.any():
         raise IdentificationError("No estimable CSDID cells remain in the deleted sample")
+    if result.get("influence_att") is None:
+        raw = np.where(valid, totals, 0.)
+        w = raw / raw.sum()
+        theta = float(w[valid] @ theta_cells[valid])
+        result.update(estimate=theta, att=theta, status="pass",
+                      target_label=("comparison-period treated-mass" if weighting == "comparison" else "cohort-mass") + " weighted group-time ATT")
+        result["metadata"] = dict(result["metadata"], aggregation_weighting=weighting,
+                                  deleted_sample_partial_support=bool(not valid.all()))
+        return result
     records, influences, weights = [], [], []
     for row in result["aggregation"].itertuples():
         selected = np.ones(len(cells), dtype=bool)
@@ -168,7 +147,7 @@ def _comparison_csdid(result, frame, prepared, *, allow_partial=False, weighting
     return result
 
 
-def _legacy_design(name, p, options, module, event_window=None):
+def _legacy_design(name, p, options, module, event_window=None, moment_provider=None):
     if event_window is not None:
         raise UnsupportedError("historical scalar adapter has no event-window restriction")
     if p.assignment_unit != p.cluster:
@@ -193,6 +172,10 @@ def _legacy_design(name, p, options, module, event_window=None):
     if name == "didint":
         cohorts = p.parent_cohorts or p.cohorts
         kwargs["adoption"] = "common" if len(set(cohorts)-{0.0}) == 1 else "staggered"
+    if name in ('did2s','bjs') and moment_provider is not None:
+        import inspect
+        if '_moment_provider' in inspect.signature(module.Design).parameters:
+            kwargs['_moment_provider'] = moment_provider
     return module.Design(p.data, **kwargs)
 
 
@@ -225,4 +208,39 @@ def _legacy_result(name, p, options, design, native, assignment=None, omit=None)
         if result.get("native_distribution") == "t":
             result["native_distribution"] = "student_t"
         result["native_details"] = vce
+    return result
+
+
+def normalize_result(name, result, p, native, nobs):
+    if not isinstance(result, dict):
+        raise TypeError("native fit must return a dictionary")
+    metadata = result.get("metadata", {})
+    result = dict(result)
+    result.setdefault("nobs", result.get("n_used", result.get("n_obs", nobs)))
+    result.setdefault("nclusters", result.get("n_clusters", len(p.units)))
+    result.setdefault("cohorts_used", result.get("cohorts", sorted(set(p.cohorts)-{0.0})))
+    result.setdefault("covariate_mode", metadata.get("covariate_timing", "see estimator specification"))
+    result.setdefault("weighting_scheme", metadata.get("aggregation_weighting", "native"))
+    result.setdefault("target_compatible", metadata.get("target_compatible", False))
+    result.setdefault("native_method", metadata.get("native_vce"))
+    result.setdefault("native_df", result.get("df"))
+    if name == "csdid":
+        result["jackknife_support"] = metadata["jackknife_support"]
+        result["cells_used"] = int(np.isfinite(result["group_time"].estimate).sum())
+        result["cells_eligible"] = len(result["group_time"])
+        columns = ["group", "base", "post", "event"]
+        result["support"] = tuple(result["group_time"].loc[np.isfinite(result["group_time"].estimate),columns].itertuples(index=False, name=None))
+    if name == "stacked":
+        result.setdefault("native_distribution", "student_t")
+    if name == "lpdid":
+        result["native_method"] = result.get("native_vce")
+        result["native_distribution"] = "student_t" if result.get("native_df") else "normal"
+        result["covariate_mode"] = result.get("covariate_timing")
+        result["weighting_scheme"] = result.get("weighting")
+        result["events"] = [dict(event_time=row["horizon"], **{k:v for k,v in row.items() if k != "horizon"})
+                            for row in result.get("horizons", [])]
+    if native and result.get("native_se") is not None and result["native_se"] > 0:
+        result.setdefault("native_stat", result["estimate"] / result["native_se"])
+    if native and result.get("native_se") is None:
+        raise UnsupportedError("native package does not return a validated analytic SE")
     return result
